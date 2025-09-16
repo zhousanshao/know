@@ -1,16 +1,20 @@
 import os
-from flask import Flask, render_template, request, redirect, url_for, flash, session, send_from_directory
+from flask import Flask, render_template, request, redirect, url_for, flash, session, send_from_directory, abort
 from flask_sqlalchemy import SQLAlchemy
 from datetime import datetime
 from functools import wraps
 from werkzeug.utils import secure_filename
+from mimetypes import guess_type
 
 app = Flask(__name__)
+# 配置静态文件路径（显式声明确保一致性）
 app.config['SECRET_KEY'] = 'your-secret-key-here'
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///knowledge_base.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['UPLOAD_FOLDER'] = 'static/uploads'
+app.config['UPLOAD_FOLDER'] = os.path.join('static', 'uploads')  # 使用os.path确保路径兼容性
 app.config['ALLOWED_EXTENSIONS'] = {'pdf', 'doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx', 'mp4', 'jpg', 'jpeg', 'png', 'zip', 'rar', 'exe'}
+app.config['STATIC_URL_PATH'] = '/static'  # 强制静态文件URL前缀
+app.config['STATIC_FOLDER'] = 'static'     # 静态文件目录
 
 # 确保上传文件夹存在
 os.makedirs(app.config['UPLOAD_FOLDER'], exist_ok=True)
@@ -36,7 +40,7 @@ def allowed_file(filename):
 class Category(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), unique=True, nullable=False)
-    products = db.relationship('Product', backref='category', lazy=True)
+    products = db.relationship('Product', backref='category', lazy=True, cascade="all, delete-orphan")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
 
     def __repr__(self):
@@ -50,7 +54,7 @@ class Product(db.Model):
     description = db.Column(db.Text, nullable=True)
     image_filename = db.Column(db.String(200), nullable=True)
     category_id = db.Column(db.Integer, db.ForeignKey('category.id'), nullable=False)
-    resources = db.relationship('Resource', backref='product', lazy=True)
+    resources = db.relationship('Resource', backref='product', lazy=True, cascade="all, delete-orphan")
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
@@ -142,10 +146,23 @@ def product_detail(product_id):
         categories=categories
     )
 
-# 下载资源
+# 下载资源（增强安全性）
 @app.route('/download/<filename>')
 def download_file(filename):
-    return send_from_directory(app.config['UPLOAD_FOLDER'], filename, as_attachment=True)
+    # 验证文件是否存在于上传目录
+    safe_filename = secure_filename(filename)
+    file_path = os.path.join(app.config['UPLOAD_FOLDER'], safe_filename)
+    
+    if not os.path.exists(file_path):
+        abort(404)  # 文件不存在返回404
+    
+    # 猜测MIME类型并设置正确的响应头
+    return send_from_directory(
+        app.config['UPLOAD_FOLDER'],
+        safe_filename,
+        as_attachment=True,
+        mimetype=guess_type(safe_filename)[0] or 'application/octet-stream'
+    )
 
 # 管理员登录
 @app.route('/admin/login', methods=['GET', 'POST'])
@@ -258,6 +275,10 @@ def admin_products():
 @admin_required
 def add_product():
     categories = Category.query.all()
+    if not categories:
+        flash('请先添加产品分类', 'warning')
+        return redirect(url_for('add_category'))
+        
     if request.method == 'POST':
         name = request.form['name']
         model = request.form['model']
@@ -270,11 +291,11 @@ def add_product():
         
         if image_file and image_file.filename and allowed_file(image_file.filename):
             image_filename = secure_filename(image_file.filename)
-            # 确保文件名唯一
-            image_filename = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{image_filename}"
+            # 保存图片到上传目录
             image_path = os.path.join(app.config['UPLOAD_FOLDER'], image_filename)
             image_file.save(image_path)
         
+        # 创建新产品
         new_product = Product(
             name=name,
             model=model,
@@ -287,7 +308,7 @@ def add_product():
         db.session.commit()
         flash('产品添加成功', 'success')
         return redirect(url_for('admin_products'))
-        
+    
     return render_template('admin/add_product.html', categories=categories)
 
 # 编辑产品
@@ -306,7 +327,7 @@ def edit_product(product_id):
         # 处理新图片上传
         image_file = request.files.get('image')
         if image_file and image_file.filename and allowed_file(image_file.filename):
-            # 删除旧图片
+            # 删除旧图片（如果存在）
             if product.image_filename:
                 old_image_path = os.path.join(app.config['UPLOAD_FOLDER'], product.image_filename)
                 if os.path.exists(old_image_path):
@@ -314,7 +335,6 @@ def edit_product(product_id):
             
             # 保存新图片
             image_filename = secure_filename(image_file.filename)
-            image_filename = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{image_filename}"
             image_path = os.path.join(app.config['UPLOAD_FOLDER'], image_filename)
             image_file.save(image_path)
             product.image_filename = image_filename
@@ -322,7 +342,7 @@ def edit_product(product_id):
         db.session.commit()
         flash('产品更新成功', 'success')
         return redirect(url_for('admin_products'))
-        
+    
     return render_template('admin/edit_product.html', product=product, categories=categories)
 
 # 删除产品
@@ -331,19 +351,17 @@ def edit_product(product_id):
 def delete_product(product_id):
     product = Product.query.get_or_404(product_id)
     
+    # 删除关联的资源文件
+    for resource in product.resources:
+        file_path = os.path.join(app.config['UPLOAD_FOLDER'], resource.filename)
+        if os.path.exists(file_path):
+            os.remove(file_path)
+    
     # 删除产品图片
     if product.image_filename:
         image_path = os.path.join(app.config['UPLOAD_FOLDER'], product.image_filename)
         if os.path.exists(image_path):
             os.remove(image_path)
-    
-    # 删除关联资源
-    resources = Resource.query.filter_by(product_id=product_id).all()
-    for resource in resources:
-        resource_path = os.path.join(app.config['UPLOAD_FOLDER'], resource.filename)
-        if os.path.exists(resource_path):
-            os.remove(resource_path)
-        db.session.delete(resource)
     
     db.session.delete(product)
     db.session.commit()
@@ -362,20 +380,16 @@ def admin_resources():
 @admin_required
 def add_resource():
     products = Product.query.all()
-    resource_types = Resource.allowed_types()
-    
+    if not products:
+        flash('请先添加产品', 'warning')
+        return redirect(url_for('add_product'))
+        
     if request.method == 'POST':
         name = request.form['name']
         product_id = request.form['product_id']
         resource_type = request.form['resource_type']
-        
-        # 验证资源类型是否有效
-        if resource_type not in resource_types:
-            flash('无效的资源类型', 'danger')
-            return redirect(url_for('add_resource'))
-        
-        # 处理文件上传
         resource_file = request.files.get('resource_file')
+        
         if not resource_file or not resource_file.filename:
             flash('请选择要上传的文件', 'danger')
             return redirect(url_for('add_resource'))
@@ -384,12 +398,12 @@ def add_resource():
             flash('不支持的文件类型', 'danger')
             return redirect(url_for('add_resource'))
         
+        # 保存资源文件
         filename = secure_filename(resource_file.filename)
-        # 确保文件名唯一
-        filename = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{filename}"
         file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
         resource_file.save(file_path)
         
+        # 创建新资源记录
         new_resource = Resource(
             name=name,
             filename=filename,
@@ -401,8 +415,10 @@ def add_resource():
         db.session.commit()
         flash('资源添加成功', 'success')
         return redirect(url_for('admin_resources'))
-        
-    return render_template('admin/add_resource.html', products=products, resource_types=resource_types)
+    
+    return render_template('admin/add_resource.html', 
+                          products=products, 
+                          resource_types=Resource.allowed_types())
 
 # 编辑资源
 @app.route('/admin/resources/edit/<int:resource_id>', methods=['GET', 'POST'])
@@ -410,23 +426,13 @@ def add_resource():
 def edit_resource(resource_id):
     resource = Resource.query.get_or_404(resource_id)
     products = Product.query.all()
-    resource_types = Resource.allowed_types()
     
     if request.method == 'POST':
-        name = request.form['name']
-        product_id = request.form['product_id']
-        resource_type = request.form['resource_type']
+        resource.name = request.form['name']
+        resource.product_id = request.form['product_id']
+        resource.resource_type = request.form['resource_type']
         
-        # 验证资源类型是否有效
-        if resource_type not in resource_types:
-            flash('无效的资源类型', 'danger')
-            return redirect(url_for('edit_resource', resource_id=resource_id))
-        
-        resource.name = name
-        resource.product_id = product_id
-        resource.resource_type = resource_type
-        
-        # 处理新文件上传（可选）
+        # 处理文件更新
         resource_file = request.files.get('resource_file')
         if resource_file and resource_file.filename and allowed_file(resource_file.filename):
             # 删除旧文件
@@ -436,7 +442,6 @@ def edit_resource(resource_id):
             
             # 保存新文件
             filename = secure_filename(resource_file.filename)
-            filename = f"{datetime.now().strftime('%Y%m%d%H%M%S')}_{filename}"
             file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
             resource_file.save(file_path)
             resource.filename = filename
@@ -444,11 +449,11 @@ def edit_resource(resource_id):
         db.session.commit()
         flash('资源更新成功', 'success')
         return redirect(url_for('admin_resources'))
-        
+    
     return render_template('admin/edit_resource.html', 
                           resource=resource, 
-                          products=products,
-                          resource_types=resource_types)
+                          products=products, 
+                          resource_types=Resource.allowed_types())
 
 # 删除资源
 @app.route('/admin/resources/delete/<int:resource_id>', methods=['POST'])
@@ -456,7 +461,7 @@ def edit_resource(resource_id):
 def delete_resource(resource_id):
     resource = Resource.query.get_or_404(resource_id)
     
-    # 删除文件
+    # 删除关联文件
     file_path = os.path.join(app.config['UPLOAD_FOLDER'], resource.filename)
     if os.path.exists(file_path):
         os.remove(file_path)
@@ -466,14 +471,14 @@ def delete_resource(resource_id):
     flash('资源删除成功', 'success')
     return redirect(url_for('admin_resources'))
 
-# 初始化数据库
-with app.app_context():
-    db.create_all()
-    # 检查是否有管理员，如果没有则创建默认管理员
-    if not Admin.query.first():
-        admin = Admin(username='admin', password='admin123')  # 实际应用中应使用哈希密码
-        db.session.add(admin)
-        db.session.commit()
+# 初始化数据库（首次运行时取消注释执行一次）
+# with app.app_context():
+#     db.create_all()
+#     # 可选：添加默认管理员
+#     if not Admin.query.first():
+#         admin = Admin(username='admin', password='admin123')  # 实际应用需修改密码并加密
+#         db.session.add(admin)
+#         db.session.commit()
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000)
+    app.run(host='0.0.0.0', port=5000, debug=True)  # 绑定0.0.0.0允许局域网访问
