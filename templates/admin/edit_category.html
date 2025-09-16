@@ -1,0 +1,19 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}编辑分类{% endblock %}
+
+{% block admin_content %}
+    <h2>编辑产品分类</h2>
+    <div class="admin-card mt-3">
+        <form method="post">
+            <div class="mb-3">
+                <label for="name" class="form-label">分类名称</label>
+                <input type="text" class="form-control" id="name" name="name" value="{{ category.name }}" required>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="submit" class="btn btn-primary">更新</button>
+                <a href="{{ url_for('admin_categories') }}" class="btn btn-secondary">取消</a>
+            </div>
+        </form>
+    </div>
+{% endblock %}

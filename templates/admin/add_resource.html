@@ -1,0 +1,42 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}添加资源{% endblock %}
+
+{% block admin_content %}
+<div class="admin-card">
+    <h2 class="mb-4">添加资源</h2>
+    <form method="POST" enctype="multipart/form-data">
+        <div class="mb-3">
+            <label for="name" class="form-label">资源名称</label>
+            <input type="text" class="form-control" id="name" name="name" required>
+        </div>
+        
+        <div class="mb-3">
+            <label for="product_id" class="form-label">所属产品</label>
+            <select class="form-select" id="product_id" name="product_id" required>
+                {% for product in products %}
+                <option value="{{ product.id }}">{{ product.name }} {{ product.model }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="mb-3">
+            <label for="resource_type" class="form-label">资源类型</label>
+            <select class="form-select" id="resource_type" name="resource_type" required>
+                {% for type in resource_types %}
+                <option value="{{ type }}">{{ type }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="mb-3">
+            <label for="resource_file" class="form-label">上传文件</label>
+            <input type="file" class="form-control" id="resource_file" name="resource_file" required>
+            <div class="form-text">支持的文件类型：pdf, doc, docx, xls, xlsx, ppt, pptx, mp4, jpg, jpeg, png</div>
+        </div>
+        
+        <button type="submit" class="btn btn-primary">添加资源</button>
+        <a href="{{ url_for('admin_resources') }}" class="btn btn-secondary ms-2">取消</a>
+    </form>
+</div>
+{% endblock %}

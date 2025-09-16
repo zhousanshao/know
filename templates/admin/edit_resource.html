@@ -1,0 +1,53 @@
+{% extends 'admin/base.html' %}
+
+{% block title %}编辑资源{% endblock %}
+
+{% block admin_content %}
+<div class="admin-card">
+    <h2 class="mb-4">编辑资源</h2>
+    <form method="POST" enctype="multipart/form-data">
+        <div class="mb-3">
+            <label for="name" class="form-label">资源名称</label>
+            <input type="text" class="form-control" id="name" name="name" value="{{ resource.name }}" required>
+        </div>
+        
+        <div class="mb-3">
+            <label for="product_id" class="form-label">所属产品</label>
+            <select class="form-select" id="product_id" name="product_id" required>
+                {% for product in products %}
+                <option value="{{ product.id }}" {% if resource.product_id == product.id %}selected{% endif %}>
+                    {{ product.name }} {{ product.model }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="mb-3">
+            <label for="resource_type" class="form-label">资源类型</label>
+            <select class="form-select" id="resource_type" name="resource_type" required>
+                {% for type in resource_types %}
+                <option value="{{ type }}" {% if resource.resource_type == type %}selected{% endif %}>
+                    {{ type }}
+                </option>
+                {% endfor %}
+            </select>
+        </div>
+        
+        <div class="mb-3">
+            <label class="form-label">当前文件</label>
+            <p class="form-text">
+                <i class="fa fa-file-o"></i> {{ resource.filename }}
+            </p>
+        </div>
+        
+        <div class="mb-3">
+            <label for="resource_file" class="form-label">更换文件（可选）</label>
+            <input type="file" class="form-control" id="resource_file" name="resource_file">
+            <div class="form-text">支持的文件类型：pdf, doc, docx, xls, xlsx, ppt, pptx, mp4, jpg, jpeg, png</div>
+        </div>
+        
+        <button type="submit" class="btn btn-primary">更新资源</button>
+        <a href="{{ url_for('admin_resources') }}" class="btn btn-secondary ms-2">取消</a>
+    </form>
+</div>
+{% endblock %}

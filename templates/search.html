@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+
+{% block title %}搜索结果 - {{ query }}{% endblock %}
+
+{% block content %}
+    <div class="container mt-4">
+        <!-- 搜索框 -->
+        <div class="search-box mb-5">
+            <form action="{{ url_for('search') }}" method="get" class="d-flex">
+                <input type="text" name="query" class="form-control me-2" placeholder="请输入要搜索的内容" 
+                       value="{{ query }}" style="flex: 1;">
+                <button type="submit" class="btn btn-primary">搜索</button>
+            </form>
+        </div>
+
+        <!-- 分类导航 -->
+        <div class="category-nav mb-4">
+            {% for category in categories %}
+                <a href="{{ url_for('index', category=category.id) }}">
+                    {{ category.name }}
+                </a>
+            {% endfor %}
+        </div>
+
+        <!-- 搜索结果 -->
+        <h2 class="mb-4">搜索结果: "{{ query }}"</h2>
+        
+        {% if products %}
+            <div class="row">
+                {% for product in products %}
+                    <div class="col-md-3 col-sm-6">
+                        <div class="product-card">
+                            <a href="{{ url_for('product_detail', product_id=product.id) }}">
+                                {% if product.image_filename %}
+                                    <img src="{{ url_for('static', filename='uploads/' + product.image_filename) }}" 
+                                         alt="{{ product.name }} {{ product.model }}">
+                                {% else %}
+                                    <img src="{{ url_for('static', filename='images/default-product.png') }}" 
+                                         alt="默认产品图片">
+                                {% endif %}
+                                <h5>{{ product.name }}</h5>
+                                <p>{{ product.model }}</p>
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="text-center py-5">
+                <p class="text-muted">没有找到与 "{{ query }}" 相关的产品</p>
+            </div>
+        {% endif %}
+    </div>
+{% endblock %}

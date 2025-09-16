@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+
+{% block title %}{{ product.name }} {{ product.model }}{% endblock %}
+
+{% block content %}
+<div class="container mt-5">
+    <!-- 分类导航 -->
+    <div class="mb-4">
+        <h5>产品分类:</h5>
+        <div class="d-flex flex-wrap gap-2">
+            {% for category in categories %}
+            <a href="{{ url_for('index', category=category.id) }}" class="btn btn-outline-primary {% if product.category_id == category.id %}active{% endif %}">
+                {{ category.name }}
+            </a>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- 产品详情 -->
+    <div class="card mb-5">
+        <div class="row g-0">
+            <!-- 产品图片 -->
+            <div class="col-md-4">
+                {% if product.image_filename %}
+                <img src="{{ url_for('static', filename='uploads/' + product.image_filename) }}" 
+                     class="img-fluid rounded-start h-100 object-cover" 
+                     alt="{{ product.name }} {{ product.model }}">
+                {% else %}
+                <div class="bg-light d-flex align-items-center justify-content-center h-100">
+                    <span class="text-muted">暂无图片</span>
+                </div>
+                {% endif %}
+            </div>
+            
+            <!-- 产品信息 -->
+            <div class="col-md-8">
+                <div class="card-body">
+                    <h1 class="card-title">{{ product.name }}</h1>
+                    <h3 class="card-subtitle mb-3 text-muted">{{ product.model }}</h3>
+                    
+                    <div class="card-text">
+                        <h5>产品描述:</h5>
+                        {% if product.description %}
+                            <p>{{ product.description | replace('\n', '<br>') | safe }}</p>
+                        {% else %}
+                            <p class="text-muted">暂无详细描述</p>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 相关资源，按类型分组展示 -->
+    <h2 class="mb-4">相关资源</h2>
+    
+    {% set has_resources = false %}
+    
+    {% for resource_type, resources in resource_categories.items() %}
+        {% if resources %}
+            {% set has_resources = true %}
+            <div class="card mb-4">
+                <div class="card-header bg-primary text-white">
+                    <h3 class="mb-0">
+                        {% if resource_type == '产品介绍' %}
+                            <i class="fa fa-file-text-o me-2"></i>
+                        {% elif resource_type == '使用指导' %}
+                            <i class="fa fa-book me-2"></i>
+                        {% elif resource_type == '操作视频' %}
+                            <i class="fa fa-film me-2"></i>
+                        {% elif resource_type == '软件包' %}
+                            <i class="fa fa-download me-2"></i>
+                        {% endif %}
+                        {{ resource_type }}
+                    </h3>
+                </div>
+                <div class="card-body">
+                    <div class="list-group">
+                        {% for resource in resources %}
+                        <div class="list-group-item d-flex justify-content-between align-items-center">
+                            <div>
+                                <strong>{{ resource.name }}</strong>
+                                <p class="mb-0 text-muted small">{{ resource.filename }}</p>
+                            </div>
+                            <div>
+                                {% if resource_type == '操作视频' %}
+                                    <a href="{{ url_for('download_file', filename=resource.filename) }}" 
+                                       class="btn btn-primary" target="_blank">
+                                        <i class="fa fa-play me-1"></i> 观看
+                                    </a>
+                                {% else %}
+                                    <a href="{{ url_for('download_file', filename=resource.filename) }}" 
+                                       class="btn btn-primary">
+                                        <i class="fa fa-download me-1"></i> 下载
+                                    </a>
+                                {% endif %}
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+            </div>
+        {% endif %}
+    {% endfor %}
+    
+    <!-- 如果没有任何资源 -->
+    {% if not has_resources %}
+    <div class="alert alert-info">
+        <i class="fa fa-info-circle me-2"></i> 暂无相关资源
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
